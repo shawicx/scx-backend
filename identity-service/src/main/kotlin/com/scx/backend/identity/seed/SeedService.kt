@@ -161,6 +161,12 @@ class SeedService(
                 ButtonSeed("audit", "blog-comment"),
                 ButtonSeed("delete", "blog-comment"),
             )),
+            MenuSeed("随笔管理", "/blog/notes", "blog-notes", 14, listOf(
+                ButtonSeed("create", "blog-note"),
+                ButtonSeed("update", "blog-note"),
+                ButtonSeed("delete", "blog-note"),
+                ButtonSeed("publish", "blog-note"),
+            )),
         )
 
         dict.forEach { menuSeed ->

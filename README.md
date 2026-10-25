@@ -42,6 +42,7 @@ scx-backend/
 - **RBAC**（rbac）：用户 ↔ 角色 ↔ 权限三层模型；权限表自引用支持菜单树/按钮。
 - **邮件模块**（notification）：`MAIL_ENABLED=false` 用 `StubMailService` 不真实发信；`true` 走 SMTP，支持验证码、欢迎、密码重置、自定义 HTML。
 - **文件模块**（file）：MinIO 上传/批量上传/列表/详情/软删除，私有桶 + 预签名 URL 访问。
+- **博客随笔**（blog）：表 `blog_notes`（Flyway V301）；公开 `GET /blog/notes`（分页 page/limit，网关白名单放行），管理 `/blog/admin/notes`（列表/详情/创建/更新/publish/withdraw/archive/删除软删）；状态 0 草稿 / 1 发布 / 2 归档，正文 Markdown；权限码 `blog-note:create|update|delete|publish`，菜单「随笔管理」（path=/blog/notes，icon=blog-notes）。
 - **健康检查**：`/api/health`（业务侧）+ `/api/actuator/health`（Spring 原生）。
 - **种子数据**：identity 启动时幂等创建 `SUPER_ADMIN` 角色与超级管理员账号。
 
@@ -95,8 +96,9 @@ curl http://localhost:8080/api/health    # 业务健康检查
 - rbac：`http://localhost:3002/api/swagger-ui.html`
 - notification：`http://localhost:3003/api/swagger-ui.html`
 - file：`http://localhost:3004/api/swagger-ui.html`
+- blog：`http://localhost:3006/api/swagger-ui.html`
 
-网关路由：`/api/users/**`、`/api/health/**` → identity；`/api/roles/**`、`/api/permissions/**` → rbac；`/api/mail/**` → notification；`/api/files/**` → file。
+网关路由：`/api/users/**`、`/api/health/**` → identity；`/api/roles/**`、`/api/permissions/**` → rbac；`/api/mail/**` → notification；`/api/files/**` → file；`/api/blog/**` → blog。
 
 ## 统一响应格式
 

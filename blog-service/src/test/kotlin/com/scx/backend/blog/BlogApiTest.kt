@@ -16,7 +16,7 @@ import java.net.http.HttpResponse
 
 /**
  * @description 博客模块 HTTP 集成测试：管理端 CRUD/RBAC、公开可见性（草稿/私密/归档 404）、
- * 评论先审后显、点赞幂等、阅读统计与概览
+ * 评论先审后显、点赞幂等、阅读统计与概览、随笔生命周期
  * （直连服务端口，手工注入 X-User-* 头模拟网关；H2 PostgreSQL 模式内存库）
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -201,6 +201,72 @@ class BlogApiTest(
         assertTrue(objectMapper.readTree(tagDeleted.body()).get("success").asBoolean())
     }
 
+    @Test
+    fun `note admin endpoints reject non-admin`() {
+        // 未带身份头：9000；带普通用户头：9003
+        val noAuth = post("/blog/admin/notes", """{"content":"匿名随笔"}""")
+        assertEquals(401, noAuth.statusCode())
+        assertEquals(9000, objectMapper.readTree(noAuth.body()).get("statusCode").asInt())
+
+        val forbidden = post("/blog/admin/notes", """{"content":"普通用户随笔"}""", nobody)
+        assertEquals(403, forbidden.statusCode())
+        assertEquals(9003, objectMapper.readTree(forbidden.body()).get("statusCode").asInt())
+    }
+
+    @Test
+    fun `note lifecycle from admin draft to public visibility and soft delete`() {
+        // 1. 创建草稿：公开列表不可见
+        val created = post("/blog/admin/notes", """{"content":"第一篇随笔"}""", admin)
+        assertEquals(200, created.statusCode())
+        val note = objectMapper.readTree(created.body()).get("data")
+        assertEquals(0, note.get("status").asInt())
+        assertEquals("第一篇随笔", note.get("content").asText())
+
+        assertEquals(0, objectMapper.readTree(get("/blog/notes").body()).get("data").get("total").asLong())
+
+        // 2. 发布后公开列表可见
+        val published = post("/blog/admin/notes/${note.get("id").asText()}/publish", "{}", admin)
+        assertEquals(1, objectMapper.readTree(published.body()).get("data").get("status").asInt())
+
+        val publicList = objectMapper.readTree(get("/blog/notes").body()).get("data")
+        assertEquals(1, publicList.get("total").asLong())
+        assertEquals("第一篇随笔", publicList.get("list").get(0).get("content").asText())
+        assertFalse(publicList.get("list").get(0).get("publishedAt").isNull)
+
+        // 3. 更新内容，公开列表同步
+        val updated = put("/blog/admin/notes/${note.get("id").asText()}", """{"content":"更新后的随笔"}""", admin)
+        assertEquals(200, updated.statusCode())
+        assertEquals("更新后的随笔", objectMapper.readTree(updated.body()).get("data").get("content").asText())
+        assertEquals(
+            "更新后的随笔",
+            objectMapper.readTree(get("/blog/notes").body()).get("data").get("list").get(0).get("content").asText(),
+        )
+
+        // 4. 归档后公开不可见，再发布恢复可见
+        post("/blog/admin/notes/${note.get("id").asText()}/archive", "{}", admin)
+        assertEquals(0, objectMapper.readTree(get("/blog/notes").body()).get("data").get("total").asLong())
+        post("/blog/admin/notes/${note.get("id").asText()}/publish", "{}", admin)
+        assertEquals(1, objectMapper.readTree(get("/blog/notes").body()).get("data").get("total").asLong())
+
+        // 5. 管理列表状态筛选
+        val draftList = objectMapper.readTree(get("/blog/admin/notes?status=0", admin).body()).get("data")
+        assertEquals(0, draftList.get("total").asLong())
+        val publishedList = objectMapper.readTree(get("/blog/admin/notes?status=1", admin).body()).get("data")
+        assertEquals(1, publishedList.get("total").asLong())
+        assertEquals(
+            note.get("id").asText(),
+            publishedList.get("list").get(0).get("id").asText(),
+        )
+
+        // 6. 软删除后公开不可见
+        val deleted = delete("/blog/admin/notes/${note.get("id").asText()}", admin)
+        assertEquals(200, deleted.statusCode())
+        assertEquals("随笔已删除", objectMapper.readTree(deleted.body()).get("data").get("message").asText())
+        assertEquals(0, objectMapper.readTree(get("/blog/notes").body()).get("data").get("total").asLong())
+        val afterDelete = objectMapper.readTree(get("/blog/admin/notes", admin).body()).get("data")
+        assertEquals(0, afterDelete.get("total").asLong())
+    }
+
     private fun request(
         method: String,
         path: String,
@@ -221,8 +287,11 @@ class BlogApiTest(
         )
     }
 
-    private fun post(path: String, body: String, headers: Map<String, String>): HttpResponse<String> =
+    private fun post(path: String, body: String, headers: Map<String, String> = emptyMap()): HttpResponse<String> =
         request("POST", path, body, headers)
+
+    private fun put(path: String, body: String, headers: Map<String, String>): HttpResponse<String> =
+        request("PUT", path, body, headers)
 
     private fun get(path: String, headers: Map<String, String> = emptyMap()): HttpResponse<String> =
         request("GET", path, null, headers)
