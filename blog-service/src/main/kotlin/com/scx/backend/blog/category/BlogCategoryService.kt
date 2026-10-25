@@ -122,7 +122,12 @@ class BlogCategoryService(
         if (postCount > 0) {
             throw SystemException.businessRuleViolation("分类下仍有 $postCount 篇文章，请先迁移文章或改为未分类")
         }
-        categoryRepository.deleteById(id)
+        try {
+            categoryRepository.deleteById(id)
+        } catch (_: org.springframework.dao.DataIntegrityViolationException) {
+            // 兜底：并发窗口内仍有文章引用（DDL 外键 RESTRICT），转成友好业务提示而非 500
+            throw SystemException.businessRuleViolation("分类下仍有文章引用，无法删除")
+        }
     }
 
     /**

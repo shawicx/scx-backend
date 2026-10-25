@@ -261,6 +261,10 @@ data class PublicPostQueryDto(
     @Schema(description = "按标签 slug 过滤")
     val tagSlug: String? = null,
 
+    @Schema(description = "排序方式（new 最新优先 / old 最早优先）", defaultValue = "new")
+    @field:Pattern(regexp = "new|old", message = "排序方式只能是new或old")
+    val sort: String = "new",
+
     @Schema(description = "按标题/摘要关键字搜索")
     val search: String? = null,
 )

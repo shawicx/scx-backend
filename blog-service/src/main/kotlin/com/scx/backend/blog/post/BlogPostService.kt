@@ -222,6 +222,9 @@ class BlogPostService(
 
     /**
      * @description 删除文章（软删除；slug 保留占用，公开接口按 404 处理）
+     *
+     * 软删同时解绑分类引用（置未分类）：已删除文章不应继续占用分类，
+     * 否则分类在数据库外键（RESTRICT）层面永远无法删除。
      * @param id 文章 ID
      */
     @Transactional
@@ -230,6 +233,7 @@ class BlogPostService(
         val now = LocalDateTime.now()
         post.deletedAt = now
         post.updatedAt = now
+        post.categoryId = null
         postRepository.save(post)
     }
 
@@ -273,11 +277,15 @@ class BlogPostService(
             cb.and(*predicates.toTypedArray())
         }
 
-        val pageable: Pageable = PageRequest.of(
-            dto.page - 1,
-            dto.limit,
-            Sort.by(Sort.Direction.DESC, "isTop").and(Sort.by(Sort.Direction.DESC, "publishedAt")),
-        )
+        val pageable: Pageable = if (dto.sort.equals("old", ignoreCase = true)) {
+            PageRequest.of(dto.page - 1, dto.limit, Sort.by(Sort.Direction.ASC, "publishedAt"))
+        } else {
+            PageRequest.of(
+                dto.page - 1,
+                dto.limit,
+                Sort.by(Sort.Direction.DESC, "isTop").and(Sort.by(Sort.Direction.DESC, "publishedAt")),
+            )
+        }
         val page = postRepository.findAll(spec, pageable)
         return PostPublicListResponseDto(
             list = toPublicListItems(page.content),
@@ -440,10 +448,10 @@ class BlogPostService(
      */
     private fun resolveUniqueSlug(requested: String?, title: String): String {
         val base = slugify(requested?.takeIf { it.isNotBlank() } ?: title)
-        if (!postRepository.existsBySlugAndDeletedAtIsNull(base)) return base
+        if (!postRepository.existsBySlug(base)) return base
         for (seq in 2..50) {
             val candidate = "$base-$seq"
-            if (!postRepository.existsBySlugAndDeletedAtIsNull(candidate)) return candidate
+            if (!postRepository.existsBySlug(candidate)) return candidate
         }
         throw SystemException.resourceExists("slug 已被占用，请手动指定其他 slug")
     }
@@ -458,7 +466,7 @@ class BlogPostService(
     private fun resolveSlugForUpdate(post: BlogPost, requested: String?, title: String): String {
         val candidate = slugify(requested?.takeIf { it.isNotBlank() } ?: title)
         if (candidate == post.slug) return post.slug
-        if (postRepository.existsBySlugAndDeletedAtIsNull(candidate)) {
+        if (postRepository.existsBySlug(candidate)) {
             throw SystemException.resourceExists("slug 已被占用")
         }
         return candidate

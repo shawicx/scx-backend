@@ -27,6 +27,13 @@ interface BlogPostRepository : JpaRepository<BlogPost, String>, JpaSpecification
     fun existsBySlugAndDeletedAtIsNull(slug: String): Boolean
 
     /**
+     * @description 判断 slug 是否已被占用（含已删除文章——DDL 为全表唯一，软删行同样占用 slug）
+     * @param slug URL 标识
+     * @return Boolean 是否占用
+     */
+    fun existsBySlug(slug: String): Boolean
+
+    /**
      * @description 按 id 查未删除文章（管理端）
      * @param id 文章 ID
      * @return BlogPost? 未删除的文章
